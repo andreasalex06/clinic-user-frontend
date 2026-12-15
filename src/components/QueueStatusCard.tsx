@@ -53,7 +53,7 @@ export function QueueStatusCard({ visit, children, onCancel }: QueueStatusCardPr
     ? new Date(visit.estimatedConsultationAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
     : "Belum tersedia";
   const waitingMessage = isCancelled
-    ? "Antrean dibatalkan oleh petugas. Silakan daftar kembali jika masih membutuhkan konsultasi."
+    ? "Antrean telah dibatalkan. Silakan daftar kembali jika masih membutuhkan konsultasi."
     : isConsultationCompleted
       ? "Konsultasi selesai."
       : waitingAhead > 0
