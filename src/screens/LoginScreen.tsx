@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FiEye, FiEyeOff } from "react-icons/fi";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { api, getApiErrorMessage } from "../api/client";
 import { Alert } from "../components/ui/alert";
@@ -16,6 +17,7 @@ export function LoginScreen() {
   const setSession = usePatientAuthStore((state) => state.setSession);
   const [form, setForm] = useState<PatientLoginPayload>({ phone: "", password: "" });
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ password?: string }>({});
@@ -51,11 +53,7 @@ export function LoginScreen() {
     <>
       <div className="grid gap-5">
         <header className="text-center">
-          <div className="mx-auto grid size-14 place-items-center rounded-xl bg-white p-2 shadow-sm ring-1 ring-slate-200">
-            <img src="/logo.png" alt="" width={48} height={48} className="size-full object-contain" />
-          </div>
-          <p className="mt-3 text-sm font-semibold text-teal-800">Sarana Medika</p>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-950">Masuk Pasien</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-950">Masuk Pasien</h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">Masuk dengan nomor WhatsApp dan password Anda.</p>
         </header>
         <Card className="border-slate-200 bg-white shadow-sm">
@@ -74,9 +72,12 @@ export function LoginScreen() {
             />
             <div className="grid gap-2">
               <Label htmlFor="password">Password</Label>
+              <div className="relative">
               <Input
                 id="password"
-                type="password"
+                type={showPassword ? "text" : "password"}
+                className="pr-12"
+                autoComplete="current-password"
                 value={form.password}
                 onChange={(event) => {
                   setForm((current) => ({ ...current, password: event.target.value }));
@@ -85,6 +86,10 @@ export function LoginScreen() {
                 aria-invalid={Boolean(fieldErrors.password)}
                 aria-describedby={fieldErrors.password ? "password-error" : undefined}
               />
+              <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Sembunyikan password" : "Lihat password"} aria-pressed={showPassword} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-teal-600">
+                {showPassword ? <FiEyeOff size={18} aria-hidden="true" /> : <FiEye size={18} aria-hidden="true" />}
+              </button>
+              </div>
               {fieldErrors.password && <p id="password-error" role="alert" className="text-xs text-rose-700">{fieldErrors.password}</p>}
             </div>
             <Button className="mt-1 w-full bg-teal-700 hover:bg-teal-800 focus-visible:ring-teal-600" type="submit" disabled={loading}>

@@ -70,11 +70,7 @@ export function RegisterScreen() {
     <>
       <div className="grid gap-5">
         <header className="text-center">
-          <div className="mx-auto grid size-14 place-items-center rounded-xl bg-white p-2 shadow-sm ring-1 ring-slate-200">
-            <img src="/logo.png" alt="" width={48} height={48} className="size-full object-contain" />
-          </div>
-          <p className="mt-3 text-sm font-semibold text-teal-800">Sarana Medika</p>
-          <h1 className="mt-1 text-2xl font-semibold text-slate-950">Buat Akun Pasien</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-950">Buat Akun Pasien</h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">Lengkapi data berikut untuk mendaftar dan lanjut check-in.</p>
         </header>
         <Card className="border-slate-200 bg-white shadow-sm">
