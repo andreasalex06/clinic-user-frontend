@@ -60,6 +60,9 @@ export function HomeScreen() {
   const token = usePatientAuthStore((state) => state.token);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [activeVisit, setActiveVisit] = useState<Visit | null>(null);
+  const [queueDialog, setQueueDialog] = useState<{ visitId: string; kind: "active" | "cancel" } | null>(null);
+  const canCancel = activeVisit?.status === "WAITING";
+  const hasActiveQueue = canCancel || activeVisit?.status === "IN_CONSULTATION";
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [doctorPage, setDoctorPage] = useState(1);
@@ -82,6 +85,7 @@ export function HomeScreen() {
       if (version !== requestVersion.current) return;
       setActiveVisit((current) => response.data.data ?? (current?.status === "CANCELLED" ? current : null));
       setQueueError("");
+      return response.data.data;
     } catch (error) {
       if (version === requestVersion.current) setQueueError(getApiErrorMessage(error, "Antrean gagal dimuat."));
     } finally {
@@ -113,9 +117,29 @@ export function HomeScreen() {
     };
   }, [socket, refreshQueue, activeVisit?.id]);
 
+  useEffect(() => {
+    const active = activeQueueDialogRef.current;
+    const cancel = cancelQueueDialogRef.current;
+    if (!queueDialog || !hasActiveQueue || queueDialog.visitId !== activeVisit?.id) {
+      active?.close();
+      cancel?.close();
+      if (queueDialog) setQueueDialog(null);
+    } else if (queueDialog.kind === "cancel" && canCancel) {
+      active?.close();
+      cancel?.showModal();
+    } else {
+      cancel?.close();
+      active?.showModal();
+    }
+  }, [queueDialog, activeVisit?.id, hasActiveQueue, canCancel]);
+
+  function openCancellation() {
+    if (activeVisit && canCancel) setQueueDialog({ visitId: activeVisit.id, kind: "cancel" });
+  }
+
   function openConsultation(doctor: Doctor) {
-    if (activeVisit && (activeVisit.status === "WAITING" || activeVisit.status === "IN_CONSULTATION")) {
-      activeQueueDialogRef.current?.showModal();
+    if (activeVisit && hasActiveQueue) {
+      setQueueDialog({ visitId: activeVisit.id, kind: "active" });
       return;
     }
     setSelectedDoctor(doctor);
@@ -151,8 +175,8 @@ export function HomeScreen() {
       const message = getApiErrorMessage(error, "Antrean gagal dibuat. Silakan coba lagi.");
       if (message.toLowerCase().includes("antrean aktif")) {
         dialogRef.current?.close();
-        await refreshQueue();
-        activeQueueDialogRef.current?.showModal();
+        const visit = await refreshQueue();
+        if (visit) setQueueDialog({ visitId: visit.id, kind: "active" });
       } else {
         setConsultError(message);
       }
@@ -163,19 +187,17 @@ export function HomeScreen() {
   }
 
   async function confirmCancelQueue() {
-    if (!activeVisit || cancellingQueue) return;
+    if (!activeVisit || !canCancel || queueDialog?.kind !== "cancel" || queueDialog.visitId !== activeVisit.id || cancellingQueue) return;
     setCancellingQueue(true);
     try {
       const response = await api.post<{ data: Visit }>(`/public/queue/${activeVisit.id}/cancel`);
       requestVersion.current++;
       setActiveVisit(response.data.data);
       setQueueError("");
-      cancelQueueDialogRef.current?.close();
-      activeQueueDialogRef.current?.close();
     } catch (error) {
       setQueueError(getApiErrorMessage(error, "Antrean gagal dibatalkan. Silakan coba lagi."));
-      cancelQueueDialogRef.current?.close();
     } finally {
+      setQueueDialog(null);
       setCancellingQueue(false);
     }
   }
@@ -215,7 +237,7 @@ export function HomeScreen() {
         <section className="grid min-w-0 gap-3 overflow-hidden md:grid-cols-[minmax(0,1fr)_minmax(19rem,0.72fr)] md:items-start md:overflow-visible xl:grid-cols-[minmax(0,1fr)_minmax(23rem,0.68fr)]">
         <div id="patient-queue" className="order-1 grid min-w-0 gap-3 md:col-start-2 md:row-start-1">
           {queueError && <Alert tone="error">{queueError}<button className="ml-2 underline" onClick={() => void refreshQueue()}>Coba lagi</button></Alert>}
-          {queueLoading ? <p role="status" className="p-4 text-sm text-slate-500">Memuat antrean...</p> : <MedicineTrackingStepper visit={activeVisit} onCancelQueue={() => cancelQueueDialogRef.current?.showModal()} />}
+          {queueLoading ? <p role="status" className="p-4 text-sm text-slate-500">Memuat antrean...</p> : <MedicineTrackingStepper visit={activeVisit} onCancelQueue={openCancellation} />}
         </div>
 
         <section id="available-doctors" className="order-2 min-w-0 scroll-mt-6 md:col-start-1 md:row-start-1">
@@ -359,23 +381,24 @@ export function HomeScreen() {
           <Button className="bg-teal-700 hover:bg-teal-800" disabled={submitting} onClick={() => void confirmConsultation()}>{submitting ? "Mengambil antrean..." : "Ya, Ambil Antrean"}</Button>
         </div>
       </dialog>
-      <dialog ref={activeQueueDialogRef} aria-labelledby="active-queue-title" className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none rounded-t-2xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-slate-950 shadow-xl backdrop:bg-black/40 md:inset-0 md:m-auto md:w-[calc(100%_-_2rem)] md:max-w-md md:rounded-lg md:pb-5">
+      <dialog onCancel={() => setQueueDialog(null)} ref={activeQueueDialogRef} aria-labelledby="active-queue-title" className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none rounded-t-2xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-slate-950 shadow-xl backdrop:bg-black/40 md:inset-0 md:m-auto md:w-[calc(100%_-_2rem)] md:max-w-md md:rounded-lg md:pb-5">
         <h2 id="active-queue-title" className="text-lg font-semibold">Anda masih punya antrean aktif</h2>
         <p className="mt-2 text-sm leading-6 text-slate-600">
           Antrean {activeVisit ? formatQueueCode(activeVisit.queueNumber, activeVisit.doctor.queueIndex) : "aktif"}
-          {activeVisit?.doctor?.name ? ` dengan ${activeVisit.doctor.name}` : " Anda"} masih berjalan. Selesaikan atau batalkan antrean ini sebelum mengambil antrean baru.
+          {activeVisit?.doctor?.name ? ` dengan ${activeVisit.doctor.name}` : " Anda"}
+          {canCancel ? " masih menunggu panggilan. Selesaikan atau batalkan antrean ini sebelum mengambil antrean baru." : " sedang dalam konsultasi. Anda bisa mengambil antrean baru setelah konsultasi selesai."}
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => { activeQueueDialogRef.current?.close(); cancelQueueDialogRef.current?.showModal(); }}>Batalkan antrean</Button>
-          <Button type="button" className="bg-teal-700 hover:bg-teal-800" onClick={() => { activeQueueDialogRef.current?.close(); document.getElementById("patient-queue")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>Lihat antrean</Button>
+          {canCancel && <Button type="button" variant="outline" onClick={openCancellation}>Batalkan antrean</Button>}
+          <Button type="button" className="bg-teal-700 hover:bg-teal-800" onClick={() => { setQueueDialog(null); document.getElementById("patient-queue")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>Lihat antrean</Button>
         </div>
       </dialog>
-      <dialog ref={cancelQueueDialogRef} aria-labelledby="cancel-queue-title" className="fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-lg border border-slate-200 bg-white p-5 text-slate-950 shadow-xl backdrop:bg-black/40">
+      <dialog onCancel={() => setQueueDialog(null)} ref={cancelQueueDialogRef} aria-labelledby="cancel-queue-title" className="fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-lg border border-slate-200 bg-white p-5 text-slate-950 shadow-xl backdrop:bg-black/40">
         <h2 id="cancel-queue-title" className="text-lg font-semibold">Batalkan antrean?</h2>
         <p className="mt-2 text-sm leading-6 text-slate-600">Antrean yang dibatalkan tidak dapat dikembalikan. Anda perlu mengambil antrean baru jika masih ingin berkonsultasi.</p>
         {queueError && <Alert tone="error" className="mt-3">{queueError}</Alert>}
         <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" variant="outline" disabled={cancellingQueue} onClick={() => cancelQueueDialogRef.current?.close()}>Kembali</Button>
+          <Button type="button" variant="outline" disabled={cancellingQueue} onClick={() => setQueueDialog(null)}>Kembali</Button>
           <Button type="button" variant="destructive" disabled={cancellingQueue} onClick={() => void confirmCancelQueue()}>{cancellingQueue ? "Membatalkan..." : "Ya, batalkan"}</Button>
         </div>
       </dialog>
